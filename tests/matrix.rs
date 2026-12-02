@@ -16,6 +16,20 @@
 extern crate approx;
 extern crate cgmath;
 
+#[test]
+fn small_nonzero_determinant_is_invertible() {
+    use cgmath::{Matrix2, Matrix3, Matrix4, SquareMatrix};
+
+    let scale = 1e-9_f64;
+    let m2 = Matrix2::from_value(scale);
+    let m3 = Matrix3::from_value(scale);
+    let m4 = Matrix4::from_value(scale);
+
+    assert!(m2.invert().is_some() && m2.is_invertible());
+    assert!(m3.invert().is_some() && m3.is_invertible());
+    assert!(m4.invert().is_some() && m4.is_invertible());
+}
+
 pub mod matrix2 {
     use std::f64;
 

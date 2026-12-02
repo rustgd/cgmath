@@ -555,13 +555,13 @@ where
     /// (has a determinant of zero).
     fn invert(&self) -> Option<Self>;
 
-    /// Test if this matrix is invertible.
+    /// Test if this matrix has a nonzero determinant.
     #[inline]
     fn is_invertible(&self) -> bool
     where
         Self::Scalar: approx::UlpsEq,
     {
-        ulps_ne!(self.determinant(), &Self::Scalar::zero())
+        self.determinant() != Self::Scalar::zero()
     }
 
     /// Test if this matrix is the identity matrix. That is, it is diagonal
