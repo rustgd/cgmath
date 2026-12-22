@@ -59,6 +59,20 @@ fn _bench_rot3_from_axisangle(bh: &mut Bencher) {
     bench_from_axis_angle::<Basis3<f32>>(bh)
 }
 
+#[bench]
+fn _bench_rot2_between_vectors(bh: &mut Bencher) {
+    let a = vec2(1.0f32, 2.0).normalize();
+    let b = vec2(2.0, -3.0).normalize();
+    bh.iter(|| Basis2::between_vectors(test::black_box(a), test::black_box(b)))
+}
+
+#[bench]
+fn _bench_quat_between_vectors(bh: &mut Bencher) {
+    let a = vec3(1.0f32, 2.0, 3.0).normalize();
+    let b = vec3(-2.0, 3.0, -4.0).normalize();
+    bh.iter(|| Quaternion::between_vectors(test::black_box(a), test::black_box(b)))
+}
+
 bench_construction!(
     _bench_rot2_from_axisangle,
     Basis2<f32>,

@@ -270,6 +270,49 @@ mod arc {
     }
 
     #[test]
+    fn small_angle() {
+        let src = Vector3::<f32>::unit_x();
+        let dst = vec3(1.0, 0.0001, 0.0).normalize();
+        let q = Quaternion::between_vectors(src, dst);
+        assert_relative_eq!(q.rotate_vector(src), dst, epsilon = 1e-6);
+    }
+
+    #[test]
+    fn nearly_opposite() {
+        let src = Vector3::<f32>::unit_x();
+        let dst = vec3(-1.0, 0.0, 0.0001).normalize();
+        let q = Quaternion::from_arc(src, dst, Some(Vector3::unit_z()));
+        assert_relative_eq!(q.rotate_vector(src), dst, epsilon = 1e-6);
+    }
+
+    #[test]
+    fn nearly_opposite_off_axis() {
+        let src = vec3(1.0f32, 2.0, 3.0).normalize();
+        let dst = (-src + vec3(0.00001, 0.0, 0.0)).normalize();
+        let q = Quaternion::between_vectors(src, dst);
+        assert_relative_eq!(q.rotate_vector(src), dst, epsilon = 1e-6);
+    }
+
+    #[test]
+    fn scaled_orthogonal_vectors() {
+        let x = Vector3::<f32>::unit_x();
+        let y = Vector3::unit_y();
+        for &scale in &[0.0001, 1e-20, 1e20] {
+            let q = Quaternion::from_arc(x * scale, y * scale, None);
+            assert_relative_eq!(q.rotate_vector(x), y, epsilon = 1e-6);
+        }
+    }
+
+    #[test]
+    fn opposite_with_fallback() {
+        let x = Vector3::<f32>::unit_x();
+        let y = Vector3::unit_y();
+        let q = Quaternion::from_arc(x, -x, Some(y));
+        assert_relative_eq!(q.rotate_vector(x), -x, epsilon = 1e-6);
+        assert_relative_eq!(q.rotate_vector(y), y, epsilon = 1e-6);
+    }
+
+    #[test]
     fn test_opposite() {
         let v = Vector3::unit_x();
         test(v, -v);

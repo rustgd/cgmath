@@ -79,21 +79,49 @@ impl<S: BaseFloat> Quaternion<S> {
         dst: Vector3<S>,
         fallback: Option<Vector3<S>>,
     ) -> Quaternion<S> {
-        let mag_avg = (src.magnitude2() * dst.magnitude2()).sqrt();
+        // The rotation depends only on direction. Keep products of lengths
+        // representable even for very small or very large inputs.
+        let scale = |v: Vector3<S>| v.x.abs().max(v.y.abs()).max(v.z.abs());
+        let (a, b) = (scale(src), scale(dst));
+        if a == S::zero() || b == S::zero() {
+            return Quaternion::one();
+        }
+        Quaternion::from_scaled_arc(src / a, dst / b, fallback)
+    }
+
+    // Inputs are either unit vectors or scaled by their largest component.
+    #[inline]
+    fn from_scaled_arc(
+        src: Vector3<S>,
+        dst: Vector3<S>,
+        fallback: Option<Vector3<S>>,
+    ) -> Quaternion<S> {
         let dot = src.dot(dst);
-        if ulps_eq!(dot, &mag_avg) {
-            Quaternion::<S>::one()
-        } else if ulps_eq!(dot, &-mag_avg) {
-            let axis = fallback.unwrap_or_else(|| {
-                let mut v = Vector3::unit_x().cross(src);
-                if ulps_eq!(v, &Zero::zero()) {
-                    v = Vector3::unit_y().cross(src);
-                }
-                v.normalize()
-            });
-            Quaternion::from_axis_angle(axis, Rad::turn_div_2())
+        let cross = src.cross(dst);
+        let mag = (src.magnitude2() * dst.magnitude2()).sqrt();
+
+        if dot < S::zero() {
+            // Near a half turn, cancellation in the cross product can leave
+            // a component along src that normalization would amplify.
+            let cross = cross - src * (src.dot(cross) / src.magnitude2());
+            let cross2 = cross.magnitude2();
+            let tolerance = S::epsilon() * mag;
+            if cross2 <= tolerance * tolerance {
+                // Opposite vectors have no unique rotation axis.
+                let axis = fallback.unwrap_or_else(|| {
+                    if src.x.abs() > src.y.abs() {
+                        src.cross(Vector3::unit_y()).normalize()
+                    } else {
+                        src.cross(Vector3::unit_x()).normalize()
+                    }
+                });
+                return Quaternion::from_sv(S::zero(), axis);
+            }
+
+            // Rationalize mag + dot to avoid cancellation near a half turn.
+            Quaternion::from_sv(cross2 / (mag - dot), cross).normalize()
         } else {
-            Quaternion::from_sv(mag_avg + dot, src.cross(dst)).normalize()
+            Quaternion::from_sv(mag + dot, cross).normalize()
         }
     }
 
@@ -485,28 +513,7 @@ impl<S: BaseFloat> Rotation for Quaternion<S> {
 
     #[inline]
     fn between_vectors(a: Vector3<S>, b: Vector3<S>) -> Quaternion<S> {
-        // http://stackoverflow.com/a/11741520/2074937 see 'Half-Way Quaternion Solution'
-
-        let k_cos_theta = a.dot(b);
-
-        // same direction
-        if ulps_eq!(k_cos_theta, S::one()) {
-            return Quaternion::<S>::one();
-        }
-
-        let k = (a.magnitude2() * b.magnitude2()).sqrt();
-
-        // opposite direction
-        if ulps_eq!(k_cos_theta / k, -S::one()) {
-            let mut orthogonal = a.cross(Vector3::unit_x());
-            if ulps_eq!(orthogonal.magnitude2(), S::zero()) {
-                orthogonal = a.cross(Vector3::unit_y());
-            }
-            return Quaternion::from_sv(S::zero(), orthogonal.normalize());
-        }
-
-        // any other direction
-        Quaternion::from_sv(k + k_cos_theta, a.cross(b)).normalize()
+        Quaternion::from_scaled_arc(a, b, None)
     }
 
     /// Evaluate the conjugation of `vec` by `self`.
