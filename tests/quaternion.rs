@@ -123,6 +123,25 @@ mod to_from_euler {
         );
     }
 
+    #[test]
+    fn near_gimbal_lock() {
+        for &yaw in &[-91.234, -89.99, 89.99, 91.234] {
+            let q = Quaternion::from(Euler::new(Deg(23.0f32), Deg(yaw), Deg(-37.0)));
+            let angles = Euler::from(q);
+            assert!(angles.y.0.abs() <= HPI);
+            // Crossing the pole changes the Euler representation, not the rotation.
+            assert_relative_eq!(Matrix3::from(angles), Matrix3::from(q), epsilon = 1e-5);
+        }
+    }
+
+    #[test]
+    fn gimbal_lock_with_negated_quaternion() {
+        let q = -Quaternion::from(Euler::new(Rad(0.0f32), Rad(HPI), Rad(1.0)));
+        let angles = Euler::from(q);
+        assert_eq!(angles.x, Rad::zero());
+        assert_relative_eq!(angles.z, Rad(1.0), epsilon = 1e-6);
+    }
+
     const HPI: f32 = f32::consts::FRAC_PI_2;
 
     #[test]

@@ -105,41 +105,31 @@ impl<A> Euler<A> {
 
 impl<S: BaseFloat> From<Quaternion<S>> for Euler<Rad<S>> {
     fn from(src: Quaternion<S>) -> Euler<Rad<S>> {
-        let sig: S = cast(0.499).unwrap();
         let two: S = cast(2).unwrap();
-        let one: S = cast(1).unwrap();
-
         let (qw, qx, qy, qz) = (src.s, src.v.x, src.v.y, src.v.z);
-        let (sqw, sqx, sqy, sqz) = (qw * qw, qx * qx, qy * qy, qz * qz);
 
-        let unit = sqx + sqz + sqy + sqw;
-        let test = qx * qz + qy * qw;
+        // Factor the matrix entries through the sums and differences that
+        // vanish at each pole. This keeps the small cosine terms accurate.
+        let (xp, xm) = (qx + qz, qx - qz);
+        let (wp, wm) = (qw + qy, qw - qy);
+        let sin_x = xp * wm + xm * wp;
+        let cos_x = wp * wm - xp * xm;
+        let cos_y = sin_x.hypot(cos_x);
+        let sin_y = two * (qx * qz + qy * qw);
 
-        // We set x to zero and z to the value, but the other way would work too.
-        if test > sig * unit {
-            // x + z = 2 * atan(x / w)
+        if cos_y <= two * S::epsilon() * sin_y.abs() {
+            // At gimbal lock only x + z or x - z is determined. Set x to
+            // zero and use the double angle to keep z in [-pi, pi] for ±q.
             Euler {
                 x: Rad::zero(),
-                y: Rad::turn_div_4(),
-                z: Rad::atan2(qx, qw) * two,
-            }
-        } else if test < -sig * unit {
-            // x - z = 2 * atan(x / w)
-            Euler {
-                x: Rad::zero(),
-                y: -Rad::turn_div_4(),
-                z: -Rad::atan2(qx, qw) * two,
+                y: Rad::atan2(sin_y, S::zero()),
+                z: Rad::atan2(two * qw * qz, qw * qw - qz * qz),
             }
         } else {
-            // Using the quat-to-matrix equation from either
-            // http://www.euclideanspace.com/maths/geometry/rotations/conversions/quaternionToMatrix/index.htm
-            // or equation 15 on page 7 of
-            // http://ntrs.nasa.gov/archive/nasa/casi.ntrs.nasa.gov/19770024290.pdf
-            // to fill in the equations on page A-2 of the NASA document gives the below.
             Euler {
-                x: Rad::atan2(two * (-qy * qz + qx * qw), one - two * (sqx + sqy)),
-                y: Rad::asin(two * (qx * qz + qy * qw)),
-                z: Rad::atan2(two * (-qx * qy + qz * qw), one - two * (sqy + sqz)),
+                x: Rad::atan2(sin_x, cos_x),
+                y: Rad::atan2(sin_y, cos_y),
+                z: Rad::atan2(xp * wm - xm * wp, wp * wm + xp * xm),
             }
         }
     }
