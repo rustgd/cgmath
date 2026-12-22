@@ -75,3 +75,9 @@ bench_construction!(
     Basis3<f32>,
     Basis3::from[src: Euler<Rad<f32>>]
 );
+
+#[bench]
+fn _bench_euler_from_quat(bh: &mut Bencher) {
+    let q = Quaternion::from(Euler::new(Deg(23.0f32), Deg(89.99), Deg(-37.0)));
+    bh.iter(|| Euler::from(test::black_box(q)))
+}
