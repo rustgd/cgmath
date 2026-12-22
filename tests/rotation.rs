@@ -31,6 +31,19 @@ mod rotation {
 }
 
 #[test]
+fn between_vectors_2d() {
+    let x = Vector2::<f32>::unit_x();
+    for &to in &[
+        Vector2::unit_y(),
+        -Vector2::unit_y(),
+        vec2(1.0, 0.0001).normalize(),
+    ] {
+        let rotation = Basis2::between_vectors(x, to);
+        assert_relative_eq!(rotation.rotate_vector(x), to, epsilon = 1e-6);
+    }
+}
+
+#[test]
 fn test_invert_basis2() {
     let a: Basis2<_> = rotation::a2();
     let a = a * a.invert();
