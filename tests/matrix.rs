@@ -1109,6 +1109,50 @@ pub mod matrix4 {
             1.0f64,
         );
         assert!((mat_f.invert().unwrap() * mat_f).is_identity());
+
+        // Singular boundary cases where reassociating the determinant changes
+        // whether det == 0.0 (exact parity with the Sarrus row-0 determinant).
+        let singular_det_zero = Matrix4::new(
+            -0.9f64,
+            -0.8f64,
+            0.7000000000000001f64,
+            -0.8f64,
+            -0.0f64,
+            0.5f64,
+            0.7000000000000001f64,
+            -0.30000000000000004f64,
+            -0.7000000000000001f64,
+            -0.8f64,
+            0.30000000000000004f64,
+            0.6000000000000001f64,
+            -0.030000000000000027f64,
+            -0.18000000000000002f64,
+            -0.19f64,
+            0.4000000000000001f64,
+        );
+        assert_eq!(singular_det_zero.determinant(), 0.0f64);
+        assert_eq!(singular_det_zero.invert(), None);
+
+        let singular_det_nonzero = Matrix4::new(
+            -0.8f64,
+            -0.1f64,
+            -0.8f64,
+            -0.8f64,
+            1.0f64,
+            -0.0f64,
+            -0.5f64,
+            -0.9f64,
+            -0.1f64,
+            0.6000000000000001f64,
+            -0.4f64,
+            -0.0f64,
+            -0.33f64,
+            -0.20000000000000007f64,
+            0.06f64,
+            0.01999999999999999f64,
+        );
+        assert_ne!(singular_det_nonzero.determinant(), 0.0f64);
+        assert!(singular_det_nonzero.invert().is_some());
     }
 
     #[test]

@@ -852,21 +852,26 @@ impl<S: BaseFloat> SquareMatrix for Matrix4<S> {
 
     #[inline]
     fn determinant(&self) -> S {
-        let s0 = self.x.x * self.y.y - self.y.x * self.x.y;
-        let s1 = self.x.x * self.y.z - self.y.x * self.x.z;
-        let s2 = self.x.x * self.y.w - self.y.x * self.x.w;
-        let s3 = self.x.y * self.y.z - self.y.y * self.x.z;
-        let s4 = self.x.y * self.y.w - self.y.y * self.x.w;
-        let s5 = self.x.z * self.y.w - self.y.z * self.x.w;
+        let a = Vector4::new(self.y.y, self.w.y, self.x.y, self.z.y);
+        let b = Vector4::new(self.z.z, self.z.z, self.y.z, self.y.z);
+        let c = Vector4::new(self.w.w, self.x.w, self.w.w, self.x.w);
 
-        let c5 = self.z.z * self.w.w - self.w.z * self.z.w;
-        let c4 = self.z.y * self.w.w - self.w.y * self.z.w;
-        let c3 = self.z.y * self.w.z - self.w.y * self.z.z;
-        let c2 = self.z.x * self.w.w - self.w.x * self.z.w;
-        let c1 = self.z.x * self.w.z - self.w.x * self.z.z;
-        let c0 = self.z.x * self.w.y - self.w.x * self.z.y;
+        let d = Vector4::new(self.z.y, self.z.y, self.y.y, self.y.y);
+        let e = Vector4::new(self.w.z, self.x.z, self.w.z, self.x.z);
+        let f = Vector4::new(self.y.w, self.w.w, self.x.w, self.z.w);
 
-        s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
+        let g = Vector4::new(self.w.y, self.x.y, self.w.y, self.x.y);
+        let h = Vector4::new(self.y.z, self.w.z, self.x.z, self.z.z);
+        let i = Vector4::new(self.z.w, self.z.w, self.y.w, self.y.w);
+
+        let mut tmp = a.mul_element_wise(b.mul_element_wise(c));
+        tmp += d.mul_element_wise(e.mul_element_wise(f));
+        tmp += g.mul_element_wise(h.mul_element_wise(i));
+        tmp -= a.mul_element_wise(e.mul_element_wise(i));
+        tmp -= d.mul_element_wise(h.mul_element_wise(c));
+        tmp -= g.mul_element_wise(b.mul_element_wise(f));
+
+        tmp.dot(Vector4::new(self.x.x, self.y.x, self.z.x, self.w.x))
     }
 
     #[inline]
@@ -890,44 +895,61 @@ impl<S: BaseFloat> SquareMatrix for Matrix4<S> {
         let c1 = self.z.x * self.w.z - self.w.x * self.z.z;
         let c0 = self.z.x * self.w.y - self.w.x * self.z.y;
 
-        let det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
-        if det == S::zero() {
-            None
-        } else {
-            let inv_det = S::one() / det;
-            let neg_inv_det = -inv_det;
+        let mut det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
 
-            let fac0 = Vector4::new(c5, c5, s5, s5);
-            let fac1 = Vector4::new(c4, c4, s4, s4);
-            let fac2 = Vector4::new(c3, c3, s3, s3);
-            let fac3 = Vector4::new(c2, c2, s2, s2);
-            let fac4 = Vector4::new(c1, c1, s1, s1);
-            let fac5 = Vector4::new(c0, c0, s0, s0);
+        // Bound the maximum rounding difference between the Laplace and Sarrus
+        // determinant formulas using column L1 norms (which also propagate NaN
+        // and Inf). Whenever `|det|` is small enough that evaluation order
+        // could alter `det == 0` (or when overflow/subnormals/NaN occur), fall
+        // back to `self.determinant()` so singularity reporting stays exact.
+        let m0 = self.x.x.abs() + self.x.y.abs() + self.x.z.abs() + self.x.w.abs();
+        let m1 = self.y.x.abs() + self.y.y.abs() + self.y.z.abs() + self.y.w.abs();
+        let m2 = self.z.x.abs() + self.z.y.abs() + self.z.z.abs() + self.z.w.abs();
+        let m3 = self.w.x.abs() + self.w.y.abs() + self.w.z.abs() + self.w.w.abs();
+        let bound_scale = S::from(256.0).unwrap();
+        let threshold = (m0 * m1) * (m2 * m3) * (S::default_epsilon() * bound_scale)
+            + S::min_positive_value() * bound_scale;
 
-            let vec0 = Vector4::new(self.y.x, self.x.x, self.w.x, self.z.x);
-            let vec1 = Vector4::new(self.y.y, self.x.y, self.w.y, self.z.y);
-            let vec2 = Vector4::new(self.y.z, self.x.z, self.w.z, self.z.z);
-            let vec3 = Vector4::new(self.y.w, self.x.w, self.w.w, self.z.w);
-
-            let inv0 = vec1.mul_element_wise(fac0) - vec2.mul_element_wise(fac1)
-                + vec3.mul_element_wise(fac2);
-            let inv1 = vec0.mul_element_wise(fac0) - vec2.mul_element_wise(fac3)
-                + vec3.mul_element_wise(fac4);
-            let inv2 = vec0.mul_element_wise(fac1) - vec1.mul_element_wise(fac3)
-                + vec3.mul_element_wise(fac5);
-            let inv3 = vec0.mul_element_wise(fac2) - vec1.mul_element_wise(fac4)
-                + vec2.mul_element_wise(fac5);
-
-            let sign_a = Vector4::new(inv_det, neg_inv_det, inv_det, neg_inv_det);
-            let sign_b = Vector4::new(neg_inv_det, inv_det, neg_inv_det, inv_det);
-
-            Some(Matrix4::from_cols(
-                inv0.mul_element_wise(sign_a),
-                inv1.mul_element_wise(sign_b),
-                inv2.mul_element_wise(sign_a),
-                inv3.mul_element_wise(sign_b),
-            ))
+        if !(det.abs() > threshold) {
+            det = det_exact_fallback(self);
+            if det == S::zero() {
+                return None;
+            }
         }
+
+        let inv_det = S::one() / det;
+        let neg_inv_det = -inv_det;
+
+        let fac0 = Vector4::new(c5, c5, s5, s5);
+        let fac1 = Vector4::new(c4, c4, s4, s4);
+        let fac2 = Vector4::new(c3, c3, s3, s3);
+        let fac3 = Vector4::new(c2, c2, s2, s2);
+        let fac4 = Vector4::new(c1, c1, s1, s1);
+        let fac5 = Vector4::new(c0, c0, s0, s0);
+
+        let vec0 = Vector4::new(self.y.x, self.x.x, self.w.x, self.z.x);
+        let vec1 = Vector4::new(self.y.y, self.x.y, self.w.y, self.z.y);
+        let vec2 = Vector4::new(self.y.z, self.x.z, self.w.z, self.z.z);
+        let vec3 = Vector4::new(self.y.w, self.x.w, self.w.w, self.z.w);
+
+        let inv0 =
+            vec1.mul_element_wise(fac0) - vec2.mul_element_wise(fac1) + vec3.mul_element_wise(fac2);
+        let inv1 =
+            vec0.mul_element_wise(fac0) - vec2.mul_element_wise(fac3) + vec3.mul_element_wise(fac4);
+        let inv2 =
+            vec0.mul_element_wise(fac1) - vec1.mul_element_wise(fac3) + vec3.mul_element_wise(fac5);
+        let inv3 =
+            vec0.mul_element_wise(fac2) - vec1.mul_element_wise(fac4) + vec2.mul_element_wise(fac5);
+
+        let sign_a = Vector4::new(inv_det, neg_inv_det, inv_det, neg_inv_det);
+        let sign_b = Vector4::new(neg_inv_det, inv_det, neg_inv_det, inv_det);
+
+        Some(Matrix4::from_cols(
+            inv0.mul_element_wise(sign_a),
+            inv1.mul_element_wise(sign_b),
+            inv2.mul_element_wise(sign_a),
+            inv3.mul_element_wise(sign_b),
+        ))
     }
 
     fn is_diagonal(&self) -> bool {
@@ -1739,4 +1761,8 @@ where
     }
 }
 
-
+#[cold]
+#[inline(never)]
+fn det_exact_fallback<S: BaseFloat>(m: &Matrix4<S>) -> S {
+    m.determinant()
+}
