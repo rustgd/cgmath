@@ -850,9 +850,23 @@ impl<S: BaseFloat> SquareMatrix for Matrix4<S> {
         self.swap_elements((2, 3), (3, 2));
     }
 
+    #[inline]
     fn determinant(&self) -> S {
-        let tmp = unsafe { det_sub_proc_unsafe(self, 1, 2, 3) };
-        tmp.dot(Vector4::new(self[0][0], self[1][0], self[2][0], self[3][0]))
+        let s0 = self.x.x * self.y.y - self.y.x * self.x.y;
+        let s1 = self.x.x * self.y.z - self.y.x * self.x.z;
+        let s2 = self.x.x * self.y.w - self.y.x * self.x.w;
+        let s3 = self.x.y * self.y.z - self.y.y * self.x.z;
+        let s4 = self.x.y * self.y.w - self.y.y * self.x.w;
+        let s5 = self.x.z * self.y.w - self.y.z * self.x.w;
+
+        let c5 = self.z.z * self.w.w - self.w.z * self.z.w;
+        let c4 = self.z.y * self.w.w - self.w.y * self.z.w;
+        let c3 = self.z.y * self.w.z - self.w.y * self.z.z;
+        let c2 = self.z.x * self.w.w - self.w.x * self.z.w;
+        let c1 = self.z.x * self.w.z - self.w.x * self.z.z;
+        let c0 = self.z.x * self.w.y - self.w.x * self.z.y;
+
+        s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0
     }
 
     #[inline]
@@ -860,66 +874,59 @@ impl<S: BaseFloat> SquareMatrix for Matrix4<S> {
         Vector4::new(self[0][0], self[1][1], self[2][2], self[3][3])
     }
 
-    // The new implementation results in negative optimization when used
-    // without SIMD. so we opt them in with configuration.
-    // A better option would be using specialization. But currently somewhat
-    // specialization is too buggy, and it won't apply here. I'm getting
-    // weird error msgs. Help wanted.
-    #[cfg(not(feature = "simd"))]
+    #[inline]
     fn invert(&self) -> Option<Matrix4<S>> {
-        let det = self.determinant();
+        let s0 = self.x.x * self.y.y - self.y.x * self.x.y;
+        let s1 = self.x.x * self.y.z - self.y.x * self.x.z;
+        let s2 = self.x.x * self.y.w - self.y.x * self.x.w;
+        let s3 = self.x.y * self.y.z - self.y.y * self.x.z;
+        let s4 = self.x.y * self.y.w - self.y.y * self.x.w;
+        let s5 = self.x.z * self.y.w - self.y.z * self.x.w;
+
+        let c5 = self.z.z * self.w.w - self.w.z * self.z.w;
+        let c4 = self.z.y * self.w.w - self.w.y * self.z.w;
+        let c3 = self.z.y * self.w.z - self.w.y * self.z.z;
+        let c2 = self.z.x * self.w.w - self.w.x * self.z.w;
+        let c1 = self.z.x * self.w.z - self.w.x * self.z.z;
+        let c0 = self.z.x * self.w.y - self.w.x * self.z.y;
+
+        let det = s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0;
         if det == S::zero() {
             None
         } else {
             let inv_det = S::one() / det;
-            let t = self.transpose();
-            let cf = |i, j| {
-                let mat = match i {
-                    0 => {
-                        Matrix3::from_cols(t.y.truncate_n(j), t.z.truncate_n(j), t.w.truncate_n(j))
-                    }
-                    1 => {
-                        Matrix3::from_cols(t.x.truncate_n(j), t.z.truncate_n(j), t.w.truncate_n(j))
-                    }
-                    2 => {
-                        Matrix3::from_cols(t.x.truncate_n(j), t.y.truncate_n(j), t.w.truncate_n(j))
-                    }
-                    3 => {
-                        Matrix3::from_cols(t.x.truncate_n(j), t.y.truncate_n(j), t.z.truncate_n(j))
-                    }
-                    _ => panic!("out of range"),
-                };
-                let sign = if (i + j) & 1 == 1 {
-                    -S::one()
-                } else {
-                    S::one()
-                };
-                mat.determinant() * sign * inv_det
-            };
+            let neg_inv_det = -inv_det;
 
-            #[cfg_attr(rustfmt, rustfmt_skip)]
-            Some(Matrix4::new(
-                cf(0, 0), cf(0, 1), cf(0, 2), cf(0, 3),
-                cf(1, 0), cf(1, 1), cf(1, 2), cf(1, 3),
-                cf(2, 0), cf(2, 1), cf(2, 2), cf(2, 3),
-                cf(3, 0), cf(3, 1), cf(3, 2), cf(3, 3),
+            let fac0 = Vector4::new(c5, c5, s5, s5);
+            let fac1 = Vector4::new(c4, c4, s4, s4);
+            let fac2 = Vector4::new(c3, c3, s3, s3);
+            let fac3 = Vector4::new(c2, c2, s2, s2);
+            let fac4 = Vector4::new(c1, c1, s1, s1);
+            let fac5 = Vector4::new(c0, c0, s0, s0);
+
+            let vec0 = Vector4::new(self.y.x, self.x.x, self.w.x, self.z.x);
+            let vec1 = Vector4::new(self.y.y, self.x.y, self.w.y, self.z.y);
+            let vec2 = Vector4::new(self.y.z, self.x.z, self.w.z, self.z.z);
+            let vec3 = Vector4::new(self.y.w, self.x.w, self.w.w, self.z.w);
+
+            let inv0 = vec1.mul_element_wise(fac0) - vec2.mul_element_wise(fac1)
+                + vec3.mul_element_wise(fac2);
+            let inv1 = vec0.mul_element_wise(fac0) - vec2.mul_element_wise(fac3)
+                + vec3.mul_element_wise(fac4);
+            let inv2 = vec0.mul_element_wise(fac1) - vec1.mul_element_wise(fac3)
+                + vec3.mul_element_wise(fac5);
+            let inv3 = vec0.mul_element_wise(fac2) - vec1.mul_element_wise(fac4)
+                + vec2.mul_element_wise(fac5);
+
+            let sign_a = Vector4::new(inv_det, neg_inv_det, inv_det, neg_inv_det);
+            let sign_b = Vector4::new(neg_inv_det, inv_det, neg_inv_det, inv_det);
+
+            Some(Matrix4::from_cols(
+                inv0.mul_element_wise(sign_a),
+                inv1.mul_element_wise(sign_b),
+                inv2.mul_element_wise(sign_a),
+                inv3.mul_element_wise(sign_b),
             ))
-        }
-    }
-    #[cfg(feature = "simd")]
-    fn invert(&self) -> Option<Matrix4<S>> {
-        let tmp0 = unsafe { det_sub_proc_unsafe(self, 1, 2, 3) };
-        let det = tmp0.dot(Vector4::new(self[0][0], self[1][0], self[2][0], self[3][0]));
-
-        if det == S::zero() {
-            None
-        } else {
-            let inv_det = S::one() / det;
-            let tmp0 = tmp0 * inv_det;
-            let tmp1 = unsafe { det_sub_proc_unsafe(self, 0, 3, 2) * inv_det };
-            let tmp2 = unsafe { det_sub_proc_unsafe(self, 0, 1, 3) * inv_det };
-            let tmp3 = unsafe { det_sub_proc_unsafe(self, 0, 2, 1) * inv_det };
-            Some(Matrix4::from_cols(tmp0, tmp1, tmp2, tmp3))
         }
     }
 
@@ -1732,76 +1739,4 @@ where
     }
 }
 
-// Sub procedure for SIMD when dealing with determinant and inversion
-#[inline]
-unsafe fn det_sub_proc_unsafe<S: BaseFloat>(
-    m: &Matrix4<S>,
-    x: usize,
-    y: usize,
-    z: usize,
-) -> Vector4<S> {
-    let s: &[S; 16] = m.as_ref();
-    let a = Vector4::new(
-        *s.get_unchecked(4 + x),
-        *s.get_unchecked(12 + x),
-        *s.get_unchecked(x),
-        *s.get_unchecked(8 + x),
-    );
-    let b = Vector4::new(
-        *s.get_unchecked(8 + y),
-        *s.get_unchecked(8 + y),
-        *s.get_unchecked(4 + y),
-        *s.get_unchecked(4 + y),
-    );
-    let c = Vector4::new(
-        *s.get_unchecked(12 + z),
-        *s.get_unchecked(z),
-        *s.get_unchecked(12 + z),
-        *s.get_unchecked(z),
-    );
 
-    let d = Vector4::new(
-        *s.get_unchecked(8 + x),
-        *s.get_unchecked(8 + x),
-        *s.get_unchecked(4 + x),
-        *s.get_unchecked(4 + x),
-    );
-    let e = Vector4::new(
-        *s.get_unchecked(12 + y),
-        *s.get_unchecked(y),
-        *s.get_unchecked(12 + y),
-        *s.get_unchecked(y),
-    );
-    let f = Vector4::new(
-        *s.get_unchecked(4 + z),
-        *s.get_unchecked(12 + z),
-        *s.get_unchecked(z),
-        *s.get_unchecked(8 + z),
-    );
-
-    let g = Vector4::new(
-        *s.get_unchecked(12 + x),
-        *s.get_unchecked(x),
-        *s.get_unchecked(12 + x),
-        *s.get_unchecked(x),
-    );
-    let h = Vector4::new(
-        *s.get_unchecked(4 + y),
-        *s.get_unchecked(12 + y),
-        *s.get_unchecked(y),
-        *s.get_unchecked(8 + y),
-    );
-    let i = Vector4::new(
-        *s.get_unchecked(8 + z),
-        *s.get_unchecked(8 + z),
-        *s.get_unchecked(4 + z),
-        *s.get_unchecked(4 + z),
-    );
-    let mut tmp = a.mul_element_wise(b.mul_element_wise(c));
-    tmp += d.mul_element_wise(e.mul_element_wise(f));
-    tmp += g.mul_element_wise(h.mul_element_wise(i));
-    tmp -= a.mul_element_wise(e.mul_element_wise(i));
-    tmp -= d.mul_element_wise(h.mul_element_wise(c));
-    tmp -= g.mul_element_wise(b.mul_element_wise(f));
-    tmp
-}
