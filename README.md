@@ -34,6 +34,22 @@ multiplication operator for Matrix * Vector, but not Vector * Matrix.
 
 ## Features
 
+### Mint interoperability
+
+Enable the optional `mint` feature to convert between cgmath types and the
+corresponding [mint](https://crates.io/crates/mint) interoperability types:
+
+```toml
+[dependencies]
+cgmath = { version = "0.18", features = ["mint"] }
+```
+
+This enables `From` conversions in both directions for `Vector2`, `Vector3`,
+`Vector4`, `Point2`, `Point3`, `Matrix2`, `Matrix3`, `Matrix4`, and
+`Quaternion`. Conversion from cgmath to mint requires `Clone` on the scalar
+type. Matrices use mint's column matrix types. The feature also re-exports
+`mint` as `cgmath::mint`.
+
 ### Swizzling
 This library offers an optional feature called
 ["swizzling"](https://en.wikipedia.org/wiki/Swizzling_(computer_graphics))
