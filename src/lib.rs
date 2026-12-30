@@ -40,6 +40,16 @@
 //! - `ElementWise`: For element-wise addition, subtraction, multiplication,
 //!   division, and remainder operations.
 //!
+//! # Mint interoperability
+//!
+//! Enable the optional `mint` Cargo feature to convert between cgmath and the
+//! corresponding [mint](https://crates.io/crates/mint) interoperability types.
+//! This enables `From` conversions in both directions for `Vector2`, `Vector3`,
+//! `Vector4`, `Point2`, `Point3`, `Matrix2`, `Matrix3`, `Matrix4`, and
+//! `Quaternion`. Conversion from cgmath to mint requires `Clone` on the scalar
+//! type. Matrices use mint's column matrix types, and the feature re-exports
+//! `mint` as `cgmath::mint`.
+//!
 //! # The prelude
 //!
 //! Importing each trait individually can become a chore, so we provide a
